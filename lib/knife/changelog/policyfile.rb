@@ -109,8 +109,11 @@ class PolicyChangelog
   def git_changelog(source_url, current, target, cookbook = nil, work_dir: nil)
     repo_dir = ::File.join(work_dir || Dir.mktmpdir(TMP_PREFIX), "git-#{source_url.gsub(/[\/:]+/, '-')}")
     repo = ::Dir.exist?(repo_dir) ? ::Git.open(repo_dir) : ::Git.clone(source_url, repo_dir)
+    current_ref = git_ref(current, repo, cookbook)
+    # Leaves target checked out: the cookbook may no longer exist on the default branch
+    target_ref = git_ref(target, repo, cookbook)
     cookbook_path = cookbook ? git_cookbook_path(repo, cookbook) : '.'
-    repo.log.path(cookbook_path).between(git_ref(current, repo, cookbook), git_ref(target, repo, cookbook)).map do |commit|
+    repo.log.path(cookbook_path).between(current_ref, target_ref).map do |commit|
       "#{commit.sha[0, 7]} #{commit.message.lines.first.strip}"
     end.join("\n")
   end
