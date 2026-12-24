@@ -193,6 +193,47 @@ RSpec.describe PolicyChangelog do
           .to eq('e1b971a Add test commit message')
       end
     end
+
+    context 'when the cookbook was deleted from the default branch' do
+      let(:upstream) { Dir.mktmpdir }
+
+      after { FileUtils.rm_rf(upstream) }
+
+      def git_cmd(*args)
+        system('git', '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false',
+               '-c', 'tag.gpgsign=false', *args, chdir: upstream, out: File::NULL, exception: true)
+      end
+
+      def commit(message)
+        git_cmd('add', '--all')
+        git_cmd('commit', '--quiet', '--message', message)
+      end
+
+      def write_metadata(cookbook, version)
+        dir = File.join(upstream, 'cookbooks', cookbook)
+        FileUtils.mkdir_p(dir)
+        File.write(File.join(dir, 'metadata.rb'), "name '#{cookbook}'\nversion '#{version}'\n")
+      end
+
+      before do
+        git_cmd('init', '--quiet')
+        write_metadata('deleted', '1.0.0')
+        write_metadata('other', '1.0.0')
+        commit('Add cookbooks')
+        git_cmd('tag', 'deleted-1.0.0')
+        write_metadata('other', '1.1.0')
+        commit('Update other')
+        write_metadata('deleted', '1.1.0')
+        commit('Update deleted')
+        git_cmd('tag', 'deleted-1.1.0')
+        FileUtils.rm_rf(File.join(upstream, 'cookbooks', 'deleted'))
+        commit('Drop deleted')
+      end
+
+      it 'generates the changelog of that cookbook up to the target' do
+        expect(changelog.git_changelog(upstream, '1.0.0', '1.1.0', 'deleted')).to match(/\A\h{7} Update deleted\z/)
+      end
+    end
   end
 
   describe '#git_ref' do
